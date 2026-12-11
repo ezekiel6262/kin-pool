@@ -61,6 +61,20 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
   it("runs a pool from creation through payout, expiry and pause", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
+    // A freshly started devnet's faucet can refuse a top-up for a while
+    // (HTTP 500 "Topup failed") even after it has served one: retry.
+    async function topup(address: string, ada: string) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await provider.addressTopup(address, ada);
+          return;
+        } catch (err) {
+          if (attempt >= 20) throw err;
+          await wait(3000);
+        }
+      }
+    }
+
     // Fresh throwaway wallets funded by the devnet faucet (amounts in ADA).
     async function newWallet() {
       const brewed = MeshWallet.brew();
@@ -73,8 +87,8 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
       });
       await wallet.init();
       const address = await wallet.getChangeAddress();
-      await provider.addressTopup(address, "10"); // collateral
-      await provider.addressTopup(address, "1000");
+      await topup(address, "10"); // collateral
+      await topup(address, "1000");
       await poll(() => provider.fetchAddressUTxOs(address), (u) => u.length >= 2);
       return { wallet, address, key: paymentKeyHash(address) };
     }

@@ -1,45 +1,77 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import type { BuiltTx } from "@meshsdk/core";
+
 import {
-  createGiftCardContractFromEnv,
+  approvalsNeeded,
+  chainTime,
+  claimStatus,
+  evidenceText,
+  formatPoolId,
+  getBundledValidator,
+  hasBundledBlueprint,
+  type KinPoolContract,
+  parsePoolId,
+  type PoolConfig,
+  type SeedUtxo,
+} from "./contract.js";
+import {
+  createKinPoolContractFromEnv,
   createWalletFromEnv,
   DEPLOYMENT_FILE,
-  type GiftCardEnv,
+  type KinPoolEnv,
   loadDeployment,
   loadEnv,
+  loadPools,
+  POOLS_FILE,
   resolveNetwork,
   saveDeployment,
+  savePool,
   topupOnDevnet,
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { type KinParams, launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Runnable entry point for `just dev` / `npm start` and the Settings and pool
+// commands. It submits real transactions when the blueprint is bundled and the
+// required environment variables are present, and degrades to guidance
+// otherwise.
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npm start                                        # status
+//   npx tsx src/cli.ts settings-init [delayMs] [feeBps]
+//   npx tsx src/cli.ts pause | unpause | set-fee <bps>
+//   npx tsx src/cli.ts create-pool <name> <premiumAda> <maxPayoutAda> <quorum%>
+//                                  <voteWindowMin> <waitingMin> [initialAda] [curatorKeyHash]
+//   npx tsx src/cli.ts show <pool>
+//   npx tsx src/cli.ts join <pool>
+//   npx tsx src/cli.ts claim <pool> <amountAda> <evidence>
+//   npx tsx src/cli.ts vote <pool> <claimId> approve|reject
+//   npx tsx src/cli.ts payout <pool> <claimId>
+//   npx tsx src/cli.ts expire <pool> <claimId>
+//
+// <pool> is a name saved in pools.json by create-pool, or a pool id
+// <txhash>#<index> (the pool's seed UTxO).
+
+const ADA = 1_000_000n;
+
+const ada = (lovelace: bigint) => `${(Number(lovelace) / 1e6).toLocaleString("en-US")} ADA`;
+
+function toLovelace(value: string, what: string): bigint {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${what} must be a positive ADA amount`);
+  return BigInt(Math.round(n * 1e6));
+}
+
+function describeParams(p: KinParams): string {
+  return `paused = ${p.paused}, fee = ${p.feeBps / 100}% to ${p.feeKeyHash}`;
+}
 
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
     console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
+    console.log("Build the on-chain component first:  just -f ../on-chain/Justfile build");
     return;
   }
-
-  const { giftCard, redeem } = getBundledValidators();
-  console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
+  console.log(`Bundled kin_pool validator: ${getBundledValidator().length} hex chars`);
 
   const env = loadEnv();
   if (!env.ok) {
@@ -54,32 +86,34 @@ async function printStatus(): Promise<void> {
     console.log("  npx tsx src/cli.ts settings-init");
     return;
   }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
+  const { settings } = await createKinPoolContractFromEnv({ env: env.env, deployment });
   try {
     const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
+    console.log(`Settings: ${describeParams(state.params)}`);
+    console.log(`  policy id: ${settings.ref.policyId}`);
     if (state.pending) {
       const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
+      console.log(`  pending: ${describeParams(state.pending.params)} (apply after ${at})`);
     }
   } catch (err) {
     console.log(err instanceof Error ? err.message : String(err));
   }
+  const pools = loadPools();
+  if (Object.keys(pools).length > 0) {
+    console.log(`Pools (${POOLS_FILE}):`);
+    for (const [name, seed] of Object.entries(pools)) {
+      console.log(`  ${name}: ${formatPoolId(seed)}`);
+    }
+  }
 }
 
-function requireEnv(): GiftCardEnv {
+function requireEnv(): KinPoolEnv {
   if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
+    throw new Error("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
   }
   const env = loadEnv();
   if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
+    throw new Error(`Missing required configuration: ${env.missing.join(", ")}. See .env.example.`);
   }
   return env.env;
 }
@@ -93,112 +127,138 @@ async function connect() {
         "npx tsx src/cli.ts settings-init",
     );
   }
-  return createGiftCardContractFromEnv({ env, deployment });
+  const ctx = await createKinPoolContractFromEnv({ env, deployment });
+  const address = await ctx.wallet.getChangeAddress();
+  if (await topupOnDevnet(ctx.provider, address, "10000")) {
+    console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
+  }
+  return { ...ctx, address };
 }
 
-async function settingsInit(applyDelay: number): Promise<void> {
+function resolvePool(ref: string | undefined): SeedUtxo {
+  if (ref === undefined) throw new Error("Name a pool: a name from pools.json or <txhash>#<index>");
+  const saved = loadPools()[ref];
+  return saved ?? parsePoolId(ref);
+}
+
+/** Sign with the wallet, submit, wait for confirmation. */
+async function submit(
+  ctx: { provider: Parameters<typeof waitForTx>[0]; address: string },
+  built: BuiltTx,
+  what: string,
+): Promise<string> {
+  await built.sign();
+  await built.submit();
+  await waitForTx(ctx.provider, built.txHash, ctx.address);
+  console.log(`${what}`);
+  console.log(`  tx: ${built.txHash}`);
+  return built.txHash;
+}
+
+async function settingsInit(applyDelay: number, feeBps: number): Promise<void> {
   const env = requireEnv();
   const { wallet, provider } = await createWalletFromEnv(env);
-
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
   const address = await wallet.getChangeAddress();
   if (await topupOnDevnet(provider, address, "10000")) {
     console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
   }
-
   const { built, deployment } = await launchSettings({
     provider,
     wallet,
     network: await resolveNetwork(env, provider),
     applyDelay,
+    params: { feeBps },
   });
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
+  await submit({ provider, address }, built, "Settings launched (live, not paused).");
   saveDeployment(deployment);
-
-  console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  console.log(`  fee: ${feeBps / 100}% of each premium, paid to this wallet's key`);
+  console.log(`  saved to ${DEPLOYMENT_FILE}; pools are bound to it.`);
 }
 
-async function setPaused(paused: boolean): Promise<void> {
-  const { settings, provider, wallet } = await connect();
-  const address = await wallet.getChangeAddress();
-
-  // The settings validator rejects a proposal that doesn't change the value.
+async function changeSettings(change: Partial<KinParams>): Promise<void> {
+  const ctx = await connect();
+  const { settings, provider } = ctx;
   const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
+  const target = { ...state.params, ...change };
+  const same = (a: KinParams, b: KinParams) =>
+    a.paused === b.paused && a.feeBps === b.feeBps && a.feeKeyHash === b.feeKeyHash;
+  if (same(state.params, target) && state.pending === null) {
+    console.log(`Already ${describeParams(target)}; nothing to do.`);
     return;
   }
-
   let applyAfter: number;
-  if (state.pending?.paused === paused) {
+  if (state.pending && same(state.pending.params, target)) {
     applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
+    console.log(`${describeParams(target)} is already proposed; applying it.`);
   } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
+    const proposal = await settings.propose(change);
+    await submit(ctx, proposal.built, `Proposed: ${describeParams(target)}.`);
     applyAfter = proposal.applyAfter;
   }
-
   console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
   await waitUntil(provider, applyAfter);
-
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  await submit(ctx, await settings.apply(), `Applied: ${describeParams(target)}.`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
-  const { contract, wallet, provider } = await connect();
-
-  const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
+async function createPool(args: string[]): Promise<void> {
+  const [name, premium, maxPayout, quorum, windowMin, waitingMin, initial, curator] = args;
+  if (waitingMin === undefined) {
     throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
+      "usage: create-pool <name> <premiumAda> <maxPayoutAda> <quorum%> <voteWindowMin> <waitingMin> [initialAda] [curatorKeyHash]",
     );
   }
+  const config: PoolConfig = {
+    premium: toLovelace(premium!, "premium"),
+    maxPayout: toLovelace(maxPayout!, "max payout"),
+    quorumBps: Math.round(Number(quorum) * 100),
+    voteWindowMs: Math.round(Number(windowMin) * 60_000),
+    waitingPeriodMs: Math.round(Number(waitingMin) * 60_000),
+    curator: curator ?? null,
+  };
+  const ctx = await connect();
+  const { built, pool } = await ctx.contract.createPool(config, {
+    name: name!,
+    initialLovelace: initial ? toLovelace(initial, "initial funds") : 5n * ADA,
+  });
+  await submit(ctx, built, `Pool "${name}" created.`);
+  savePool(name!, pool.seed);
+  console.log(`  pool id:   ${formatPoolId(pool.seed)}`);
+  console.log(`  policy id: ${pool.policyId}`);
+  console.log(`  address:   ${pool.address}`);
+  console.log(`  saved to ${POOLS_FILE} as "${name}".`);
+}
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
-  await built.sign();
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+async function show(contract: KinPoolContract, seed: SeedUtxo, now: number): Promise<void> {
+  const pool = await contract.fetchPool(seed);
+  if (pool === undefined) throw new Error(`Pool ${formatPoolId(seed)} not found on chain`);
+  const { config, members, claims } = pool.datum;
+  console.log(`Pool ${formatPoolId(seed)}`);
+  console.log(`  policy id: ${pool.policyId}`);
+  console.log(`  address:   ${pool.address}`);
+  console.log(`  balance:   ${ada(pool.balance)}`);
+  console.log(
+    `  rules:     premium ${ada(config.premium)}, max payout ${ada(config.maxPayout)}, ` +
+      `quorum ${config.quorumBps / 100}%, vote window ${config.voteWindowMs / 60_000} min, ` +
+      `waiting ${config.waitingPeriodMs / 60_000} min` +
+      (config.curator ? `, curator ${config.curator}` : ""),
+  );
+  console.log(`  members (${members.length}):`);
+  for (const m of members) console.log(`    ${m.key}  joined ${new Date(m.joinedAt).toISOString()}`);
+  console.log(`  open claims (${claims.length}):`);
+  for (const c of claims) {
+    console.log(
+      `    #${c.id} ${ada(c.amount)} by ${c.claimant.slice(0, 12)}… — ${claimStatus(pool.datum, c, now)}, ` +
+        `${c.approvals.length}/${approvalsNeeded(pool.datum, c)} approvals, ${c.rejections.length} rejections, ` +
+        `deadline ${new Date(c.deadline).toISOString()}`,
+    );
+    console.log(`       evidence: ${evidenceText(c.evidence)}`);
+  }
+}
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+function claimId(value: string | undefined): number {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 0) throw new Error("claimId must be a whole number");
+  return id;
 }
 
 async function main(): Promise<void> {
@@ -211,34 +271,72 @@ async function main(): Promise<void> {
       break;
     case "settings-init": {
       const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
+      const feeBps = Number(args[1] ?? "100");
+      if (!Number.isSafeInteger(delay) || delay < 0 || !Number.isSafeInteger(feeBps)) {
+        throw new Error("usage: settings-init [applyDelayMs] [feeBps]");
       }
-      await settingsInit(delay);
+      await settingsInit(delay, feeBps);
       break;
     }
     case "pause":
-      await setPaused(true);
+      await changeSettings({ paused: true });
       break;
     case "unpause":
-      await setPaused(false);
+      await changeSettings({ paused: false });
       break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
+    case "set-fee":
+      await changeSettings({ feeBps: Number(args[0]) });
+      break;
+    case "create-pool":
+      await createPool(args);
+      break;
+    case "show": {
+      const { contract, provider } = await connect();
+      await show(contract, resolvePool(args[0]), await chainTime(provider));
+      break;
+    }
+    case "join": {
+      const ctx = await connect();
+      await submit(ctx, await ctx.contract.join(resolvePool(args[0])), "Joined the pool.");
+      break;
+    }
+    case "claim": {
+      if (args.length < 3) throw new Error("usage: claim <pool> <amountAda> <evidence>");
+      const ctx = await connect();
+      const built = await ctx.contract.fileClaim(
+        resolvePool(args[0]),
+        toLovelace(args[1]!, "amount"),
+        args.slice(2).join(" "),
+      );
+      await submit(ctx, built, "Claim filed.");
+      break;
+    }
+    case "vote": {
+      const choice = args[2];
+      if (choice !== "approve" && choice !== "reject") {
+        throw new Error("usage: vote <pool> <claimId> approve|reject");
       }
-      await create(args[0]!, args[1]!);
+      const ctx = await connect();
+      const built = await ctx.contract.vote(resolvePool(args[0]), claimId(args[1]), choice === "approve");
+      await submit(ctx, built, `Voted to ${choice} claim #${args[1]}.`);
       break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
+    }
+    case "payout": {
+      const ctx = await connect();
+      const built = await ctx.contract.payout(resolvePool(args[0]), claimId(args[1]));
+      await submit(ctx, built, `Claim #${args[1]} paid out.`);
       break;
+    }
+    case "expire": {
+      const ctx = await connect();
+      const built = await ctx.contract.expire(resolvePool(args[0]), claimId(args[1]));
+      await submit(ctx, built, `Claim #${args[1]} expired.`);
+      break;
+    }
     default:
       throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
+        `Unknown command "${command}". Use: status | settings-init | pause | unpause | ` +
+          "set-fee | create-pool | show | join | claim | vote | payout | expire",
       );
   }
 }

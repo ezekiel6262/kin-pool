@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeSettings,
+  type KinParams,
   protocolSettingsData,
   type SettingsDeployment,
   settingsRefFor,
@@ -19,7 +20,20 @@ const DEPLOYMENT: SettingsDeployment = {
   applyDelay: 0,
 };
 
-describe("ProtocolSettings off-chain", () => {
+const FEE_KEY = "fefefefefefefefefefefefefefefefefefefefefefefefefefefefe";
+const LIVE: KinParams = { paused: false, feeBps: 100, feeKeyHash: FEE_KEY };
+
+const encode = (current: KinParams, next: KinParams | null, nextApply: number | null) =>
+  serializeData(
+    settingsDatumToData({
+      current: protocolSettingsData(current),
+      next: next ? protocolSettingsData(next) : null,
+      nextApply,
+    }),
+    "Mesh",
+  );
+
+describe("Kin Pool protocol settings", () => {
   it("derives the settings NFT and address from a deployment", () => {
     const ref = settingsRefFor(DEPLOYMENT, 0);
     expect(ref.policyId).toMatch(/^[0-9a-f]{56}$/);
@@ -29,36 +43,27 @@ describe("ProtocolSettings off-chain", () => {
 
   it("binds the instance to its seed UTxO", () => {
     const other = { ...DEPLOYMENT, seedUtxo: { ...DEPLOYMENT.seedUtxo, outputIndex: 1 } };
-    expect(settingsRefFor(other, 0).policyId).not.toBe(
-      settingsRefFor(DEPLOYMENT, 0).policyId,
-    );
+    expect(settingsRefFor(other, 0).policyId).not.toBe(settingsRefFor(DEPLOYMENT, 0).policyId);
   });
 
-  it.each([true, false])("round-trips pause_protocol = %s through the datum", (paused) => {
-    const cbor = serializeData(
-      settingsDatumToData({
-        current: protocolSettingsData(paused),
-        next: protocolSettingsData(!paused),
-        nextApply: 1_700_000_000_000,
-      }),
-      "Mesh",
-    );
-    expect(decodeSettings(cbor).state).toEqual({
-      paused,
-      pending: { paused: !paused, applyAfter: 1_700_000_000_000 },
+  it.each([true, false])("round-trips paused = %s with a pending fee change", (paused) => {
+    const current = { ...LIVE, paused };
+    const next = { ...LIVE, paused: !paused, feeBps: 250 };
+    expect(decodeSettings(encode(current, next, 1_700_000_000_000)).state).toEqual({
+      params: current,
+      pending: { params: next, applyAfter: 1_700_000_000_000 },
     });
   });
 
   it("decodes a datum with no pending proposal", () => {
-    const cbor = serializeData(
-      settingsDatumToData({
-        current: protocolSettingsData(false),
-        next: null,
-        nextApply: null,
-      }),
-      "Mesh",
+    expect(decodeSettings(encode(LIVE, null, null)).state).toEqual({ params: LIVE, pending: null });
+  });
+
+  it("encodes the single-field record the typed Settings validator requires", () => {
+    // Constr 0 [ Constr 0 [ False, 100, fee key ] ]
+    expect(protocolSettingsData(LIVE)).toEqual(
+      mConStr0([mConStr0([mConStr0([]), 100, FEE_KEY])]),
     );
-    expect(decodeSettings(cbor).state).toEqual({ paused: false, pending: null });
   });
 
   it("rejects a value that is not a ProtocolSettings record", () => {
@@ -67,5 +72,13 @@ describe("ProtocolSettings off-chain", () => {
       "Mesh",
     );
     expect(() => decodeSettings(cbor)).toThrow(/not a ProtocolSettings record/);
+  });
+
+  it.each([-1, 10_001, 1.5])("refuses a fee of %s bps", (feeBps) => {
+    expect(() => protocolSettingsData({ ...LIVE, feeBps })).toThrow(/feeBps/);
+  });
+
+  it("refuses a malformed fee key", () => {
+    expect(() => protocolSettingsData({ ...LIVE, feeKeyHash: "abc" })).toThrow(/feeKeyHash/);
   });
 });

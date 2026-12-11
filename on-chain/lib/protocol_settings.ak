@@ -1,27 +1,34 @@
+use aiken/crypto.{VerificationKeyHash}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{Transaction}
 use contracts_library/settings/utils.{get_settings_datum}
 
-// This module only *reads* the Settings UTxO. The Settings validator itself is
-// not compiled here and is not in blueprint/plutus.json: it ships precompiled in
+// Kin Pool's protocol-wide settings live in a contracts-library Settings UTxO,
+// read here as a reference input. The Settings validator itself is not
+// compiled here and is not in blueprint/plutus.json: it ships precompiled in
 // the `@contracts-library/meshjs` npm package, which the off-chain component
-// uses to deploy and update it (from the project root):
+// uses to launch and update it (propose, wait the apply delay, apply). Changes
+// to the fee or the pause flag are therefore time-locked and visible on chain
+// before they take effect.
 //
-//   just -f off-chain/Justfile settings-init   # launch it (pause_protocol = false)
-//   just -f off-chain/Justfile pause           # set pause_protocol = true
-//   just -f off-chain/Justfile unpause         # set pause_protocol = false
-//
-// The gift card is bound to that deployment's settings NFT through the
-// `redeem` validator's parameters.
+// Every pool is bound to one Settings instance through the `kin_pool`
+// validator's parameters.
 
-/// The protocol-wide settings stored in the contracts-library Settings UTxO
-/// (its datum's `current` field). A single-field record encodes as
-/// `Constr(0, [_])`, the shape the library's `settings_typed` validator
-/// requires (the variant this project deploys). To hold more settings, wrap
-/// them in that single field (e.g. `ProtocolSettings { params: Params }`), or
-/// build your own Settings validator with contracts-library-aiken.
+/// The value held in the Settings datum's `current` field. The library's
+/// `settings_typed` validator only accepts a single-field record
+/// (`Constr(0, [_])`), so the protocol parameters are wrapped in `params`.
 pub type ProtocolSettings {
+  params: ProtocolParams,
+}
+
+pub type ProtocolParams {
+  /// Emergency stop: while True, no one can join, file a claim or be paid.
+  /// Voting and expiring claims keep working.
   pause_protocol: Bool,
+  /// Protocol fee charged on each join, in basis points of the premium.
+  fee_bps: Int,
+  /// Payment key that receives the protocol fee.
+  fee_key: VerificationKeyHash,
 }
 
 /// Read the settings from the transaction's reference input that holds the
@@ -32,8 +39,9 @@ pub fn read(
   tx: Transaction,
   settings_policy: PolicyId,
   settings_token_name: AssetName,
-) -> ProtocolSettings {
+) -> ProtocolParams {
   let datum = get_settings_datum(tx, settings_policy, settings_token_name)
-  expect settings: ProtocolSettings = datum.current
-  settings
+  expect ProtocolSettings { params }: ProtocolSettings = datum.current
+  expect params.fee_bps >= 0 && params.fee_bps <= 10_000
+  params
 }

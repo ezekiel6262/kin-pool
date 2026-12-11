@@ -10,6 +10,9 @@ Built for the Cardano DevX Hackathon (IOG × AlwaysTrue) with
 [cardano-init](https://github.com/input-output-hk/cardano-init) and IOG's
 [contracts-library](https://github.com/input-output-hk/contracts-library).
 
+**Live demo (preprod): https://kin-pool.vercel.app**. Connect a CIP-30 wallet
+(Eternl, Lace…) set to preprod and open **Demo Circle**.
+
 ## Team
 
 | Name | Role |
@@ -151,6 +154,10 @@ What the tests cover:
   second claim expires, the protocol is paused and joins are refused.
 
 ## Run the frontend against preprod
+
+A hosted build of `frontend/` runs at https://kin-pool.vercel.app (Vercel,
+configured by [`frontend/vercel.json`](frontend/vercel.json)). To run it
+yourself:
 
 ```bash
 just -f frontend/Justfile dev

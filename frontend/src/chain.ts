@@ -60,9 +60,13 @@ export function isProviderReady(s: ProviderSettings): boolean {
   return s.kind === "koios" || s.blockfrostProjectId.trim() !== "";
 }
 
-export function createProvider(s: ProviderSettings): KinPoolProvider & {
+/** The chain provider the app uses, with the raw HTTP helpers both offer. */
+export type AppProvider = KinPoolProvider & {
   get: (path: string) => Promise<any>;
-} {
+  post: (path: string, body: unknown) => Promise<any>;
+};
+
+export function createProvider(s: ProviderSettings): AppProvider {
   if (s.kind === "koios") {
     const net = NETWORK === "mainnet" ? "api" : NETWORK;
     // Construct by network name, passing no token when there is no key so
@@ -82,6 +86,9 @@ export function createProvider(s: ProviderSettings): KinPoolProvider & {
 
 /** The protocol's Settings deployment on this network, if it has one. */
 export const SETTINGS_DEPLOYMENT = deployment.settings as SettingsDeployment | null;
+/** Policy id of the deployed Settings token (for "verify on chain" links). */
+export const SETTINGS_POLICY =
+  (deployment as { settingsInstance?: { policyId?: string } }).settingsInstance?.policyId ?? null;
 
 /** The deployed (unparameterised) kin_pool validator, if recorded. */
 const DEPLOYED_VALIDATOR = (deployment as { validator?: { compiledCode: string } | null }).validator?.compiledCode;
@@ -160,7 +167,7 @@ export function createContract(provider: KinPoolProvider, wallet: Cip30Api | nul
  */
 export async function discoverPools(
   contract: KinPoolContract,
-  provider: ReturnType<typeof createProvider>,
+  provider: AppProvider,
   kind: ProviderKind,
 ): Promise<{ name: string; pool: PoolState }[]> {
   const candidates = new Map<string, string>();

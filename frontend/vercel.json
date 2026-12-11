@@ -5,8 +5,21 @@
   "buildCommand": "VITE_PROVIDER=koios npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/koios/preprod/:path*", "destination": "https://preprod.koios.rest/:path*" },
-    { "source": "/koios/preview/:path*", "destination": "https://preview.koios.rest/:path*" },
-    { "source": "/koios/api/:path*", "destination": "https://api.koios.rest/:path*" }
+    {
+      "source": "/koios/preprod/:path*",
+      "destination": "https://preprod.koios.rest/:path*"
+    },
+    {
+      "source": "/koios/preview/:path*",
+      "destination": "https://preview.koios.rest/:path*"
+    },
+    {
+      "source": "/koios/api/:path*",
+      "destination": "https://api.koios.rest/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

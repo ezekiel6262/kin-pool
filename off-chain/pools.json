@@ -1,0 +1,10 @@
+{
+  "Harvest Mutual": {
+    "txHash": "14f01b02ddc9df5e2aa35349c8b2344067e78920e4fcb7546fc8dc5c80ae3356",
+    "outputIndex": 1
+  },
+  "Demo Circle": {
+    "txHash": "360dd2f2f76d9efa9394c515d853e1a16ff49cff2d633102dbadcd78296324f7",
+    "outputIndex": 1
+  }
+}

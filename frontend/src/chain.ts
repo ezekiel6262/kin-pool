@@ -59,9 +59,10 @@ export function createProvider(s: ProviderSettings): KinPoolProvider & {
 } {
   if (s.kind === "koios") {
     const net = NETWORK === "mainnet" ? "api" : NETWORK;
-    return s.koiosApiKey.trim()
-      ? new KoiosProvider(net, s.koiosApiKey.trim())
-      : new KoiosProvider(`https://${net}.koios.rest/api/v1`);
+    // No key: construct by network name with no token, so Mesh sends no
+    // Authorization header (its base-URL form sends "Bearer undefined", which
+    // Koios refuses).
+    return new KoiosProvider(net, (s.koiosApiKey.trim() || undefined) as string);
   }
   return new BlockfrostProvider(s.blockfrostProjectId.trim());
 }

@@ -423,8 +423,23 @@ export function alignToSlot(network: NetworkInput, time: number): number {
 
 /** The chain's "now": the latest block's time (POSIX ms). */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
+  // Blockfrost and Yaci serve the latest block at `blocks/latest`; Koios
+  // serves it at `tip` (an array, with `block_time` in seconds).
+  let blockfrostError: unknown;
+  try {
+    const block = await fetcher.get("blocks/latest");
+    if (block && Number.isFinite(Number(block.time))) return Number(block.time) * 1000;
+  } catch (err) {
+    blockfrostError = err;
+  }
+  try {
+    const tip = await fetcher.get("tip");
+    const time = Number((Array.isArray(tip) ? tip[0] : tip)?.block_time);
+    if (Number.isFinite(time)) return time * 1000;
+  } catch {
+    // fall through
+  }
+  throw blockfrostError ?? new Error("could not read the chain tip from the provider");
 }
 
 // ---------------------------------------------------------------------------

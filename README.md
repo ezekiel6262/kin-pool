@@ -53,8 +53,45 @@ model — is in [`spec/kin-pool.md`](spec/kin-pool.md).
 
 ## Deployed on preprod
 
-_Filled in from [`deployments/preprod.json`](deployments/preprod.json) after
-deployment — see below._
+Everything below is recorded in [`deployments/preprod.json`](deployments/preprod.json),
+which the frontend and the CLI read.
+
+**Kin Pool validator** (`kin_pool`, Plutus V3, one validator for mint and spend)
+
+| | |
+|---|---|
+| Unparameterised script hash | `1d0ca5c40d46cdeda71e2a293fb9b6c000a07f8878ae3f1d55bcee0a` |
+| State token name | `KINPOOL` (`4b494e504f4f4c`) |
+
+Each pool applies its own seed UTxO to the validator, so each pool has its own
+policy id, which is also its script hash and address:
+
+| Pool | Rules | Policy id (= script hash) | Script address |
+|---|---|---|---|
+| Harvest Mutual | 20 ADA premium, 100 ADA max payout, 60% quorum, 2-day vote, 7-day waiting period | `6b26f9967e39188920eec1da7671ee1eb06852ced2ad99edcd4c81e1` | [`addr_test1wp4jd7vk0cu33zfqamqa5an3ac0tq6zjemf2mx0de4xgrcgrl74jq`](https://preprod.cardanoscan.io/address/addr_test1wp4jd7vk0cu33zfqamqa5an3ac0tq6zjemf2mx0de4xgrcgrl74jq) |
+| Demo Circle | 5 ADA premium, 20 ADA max payout, 50% quorum, 30-min vote, no waiting period | `76399d9870f42374f0557f9f6616e1cc8c7055ec211089fad851e5a6` | [`addr_test1wpmrn8vcwr6zxa8s24le7esku8xgcuz4ass3pz06mpg7tfsx3cfu5`](https://preprod.cardanoscan.io/address/addr_test1wpmrn8vcwr6zxa8s24le7esku8xgcuz4ass3pz06mpg7tfsx3cfu5) |
+
+Pool ids (to open a pool in the app): Harvest Mutual
+`14f01b02ddc9df5e2aa35349c8b2344067e78920e4fcb7546fc8dc5c80ae3356#1`, Demo Circle
+`360dd2f2f76d9efa9394c515d853e1a16ff49cff2d633102dbadcd78296324f7#1`. Use
+**Demo Circle** to try the whole flow quickly.
+
+**Protocol Settings** (contracts-library `settings`, precompiled in `@contracts-library/meshjs`)
+
+| | |
+|---|---|
+| Settings policy id | `a5ae6225a9ec280e74f35b217ce5d728856c91d92117b6f32800574b` |
+| Settings token name | `settings` (`73657474696e6773`) |
+| Settings script address | [`addr_test1wzj6uc3948kzsrn57ddjzl896u5g2my3mys30dhn9qq9wjct96czg`](https://preprod.cardanoscan.io/address/addr_test1wzj6uc3948kzsrn57ddjzl896u5g2my3mys30dhn9qq9wjct96czg) |
+| Current values | not paused, protocol fee 1% (100 bps) |
+| Change delay | 15 minutes (propose → apply) |
+
+Deployment transactions:
+[Settings launch](https://preprod.cardanoscan.io/transaction/14f01b02ddc9df5e2aa35349c8b2344067e78920e4fcb7546fc8dc5c80ae3356),
+[Harvest Mutual created](https://preprod.cardanoscan.io/transaction/360dd2f2f76d9efa9394c515d853e1a16ff49cff2d633102dbadcd78296324f7),
+[Demo Circle created](https://preprod.cardanoscan.io/transaction/23bdc2d7280367a5bca31bdf31448f1327a85a172f00dd6bac28616d204a59d5),
+[first join, Demo Circle](https://preprod.cardanoscan.io/transaction/daa9f3892f710f94d927de59b4e57fa902acea801332107f8b782c92146d9405),
+[first join, Harvest Mutual](https://preprod.cardanoscan.io/transaction/1b9a78e40cc892856a583e152ea5d1fe31f2cde68096d7910421aa35a4dac60f).
 
 ## Repository layout
 

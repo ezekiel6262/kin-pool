@@ -116,9 +116,13 @@ export function createProvider(config: ProviderConfig): ChainProvider {
   }
   if (config.kind === "koios") {
     const net = config.network === "mainnet" ? "api" : config.network;
-    return config.apiKey
-      ? new KoiosProvider(net as "api" | "preprod" | "preview", config.apiKey)
-      : new KoiosProvider(`https://${net}.koios.rest/api/v1`);
+    // Without a key, construct by network name with no token: Mesh then sends
+    // no Authorization header. (Its base-URL form sends "Bearer undefined",
+    // which Koios refuses with 403, and Mesh reports that as "no UTxOs".)
+    return new KoiosProvider(
+      net as "api" | "preprod" | "preview",
+      (config.apiKey || undefined) as string,
+    );
   }
   return new BlockfrostProvider(config.projectId);
 }

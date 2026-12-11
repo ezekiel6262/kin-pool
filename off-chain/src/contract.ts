@@ -442,6 +442,12 @@ export type KinPoolContractInput = {
   settings: SettingsRef;
   /** Validity window of time-sensitive transactions (default `TX_TTL_MS`). */
   ttlMs?: number;
+  /**
+   * The unparameterised `kin_pool` validator to use instead of the bundled
+   * blueprint's, e.g. the one recorded in deployments/preprod.json, so a
+   * frontend always talks to exactly the deployed script.
+   */
+  compiledCode?: string;
 };
 
 /** The protocol parameters as a pool transaction needs them. */
@@ -465,7 +471,7 @@ export class KinPoolContract {
     this.network = input.network;
     this.networkId = networkConfig(input.network).networkId === 1 ? 1 : 0;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
-    this.compiledCode = getBundledValidator();
+    this.compiledCode = input.compiledCode ?? getBundledValidator();
   }
 
   /**

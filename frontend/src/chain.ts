@@ -69,6 +69,9 @@ export function createProvider(s: ProviderSettings): KinPoolProvider & {
 /** The protocol's Settings deployment on this network, if it has one. */
 export const SETTINGS_DEPLOYMENT = deployment.settings as SettingsDeployment | null;
 
+/** The deployed (unparameterised) kin_pool validator, if recorded. */
+const DEPLOYED_VALIDATOR = (deployment as { validator?: { compiledCode: string } | null }).validator?.compiledCode;
+
 /** Pools listed in deployments/preprod.json (the demo pools). */
 export const FEATURED_POOLS = (deployment.pools as { name: string; id: string }[]) ?? [];
 
@@ -130,6 +133,7 @@ export function createContract(provider: KinPoolProvider, wallet: Cip30Api | nul
     network: NETWORK,
     wallet: (wallet ?? undefined) as never,
     settings,
+    compiledCode: DEPLOYED_VALIDATOR,
   });
 }
 

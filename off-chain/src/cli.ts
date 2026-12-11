@@ -1,4 +1,6 @@
-import type { BuiltTx } from "@meshsdk/core";
+import { writeFileSync } from "node:fs";
+
+import { type BuiltTx, resolveScriptHash } from "@meshsdk/core";
 
 import {
   approvalsNeeded,
@@ -47,6 +49,7 @@ import { type KinParams, launchSettings } from "./settings.js";
 //   npx tsx src/cli.ts vote <pool> <claimId> approve|reject
 //   npx tsx src/cli.ts payout <pool> <claimId>
 //   npx tsx src/cli.ts expire <pool> <claimId>
+//   npx tsx src/cli.ts export-deployment <file>     # record scripts + pools (JSON)
 //
 // <pool> is a name saved in pools.json by create-pool, or a pool id
 // <txhash>#<index> (the pool's seed UTxO).
@@ -255,6 +258,47 @@ async function show(contract: KinPoolContract, seed: SeedUtxo, now: number): Pro
   }
 }
 
+/**
+ * Write the deployment record the frontend and the README use: the Settings
+ * instance, the unparameterised validator, and every saved pool's id, policy id
+ * and script address.
+ */
+async function exportDeployment(file: string): Promise<void> {
+  const { contract, settings, provider } = await connect();
+  const deployment = loadDeployment()!;
+  const validator = getBundledValidator();
+  const pools = [];
+  for (const [name, seed] of Object.entries(loadPools())) {
+    const pool = await contract.fetchPool(seed);
+    if (pool === undefined) continue;
+    pools.push({
+      name,
+      id: formatPoolId(seed),
+      policyId: pool.policyId,
+      address: pool.address,
+      stateToken: pool.unit,
+    });
+  }
+  const record = {
+    network: loadEnv().ok ? (loadEnv() as { env: KinPoolEnv }).env.network : "preprod",
+    exportedAt: new Date(await chainTime(provider)).toISOString(),
+    settings: deployment,
+    settingsInstance: {
+      policyId: settings.ref.policyId,
+      tokenName: settings.ref.tokenName,
+      address: settings.ref.address,
+    },
+    validator: {
+      title: "kin_pool.kin_pool (mint + spend), unparameterised",
+      hash: resolveScriptHash(validator, "V3"),
+      compiledCode: validator,
+    },
+    pools,
+  };
+  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  console.log(`Wrote ${file}: Settings ${settings.ref.policyId}, ${pools.length} pool(s).`);
+}
+
 function claimId(value: string | undefined): number {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id < 0) throw new Error("claimId must be a whole number");
@@ -333,10 +377,13 @@ async function main(): Promise<void> {
       await submit(ctx, built, `Claim #${args[1]} expired.`);
       break;
     }
+    case "export-deployment":
+      await exportDeployment(args[0] ?? "../deployments/preprod.json");
+      break;
     default:
       throw new Error(
         `Unknown command "${command}". Use: status | settings-init | pause | unpause | ` +
-          "set-fee | create-pool | show | join | claim | vote | payout | expire",
+          "set-fee | create-pool | show | join | claim | vote | payout | expire | export-deployment",
       );
   }
 }

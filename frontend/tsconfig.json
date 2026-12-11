@@ -14,7 +14,8 @@
     "baseUrl": ".",
     "paths": {
       "kin-pool-off-chain": ["../off-chain/src/index.ts"],
-      "@meshsdk/core": ["../off-chain/node_modules/@meshsdk/core"]
+      "@meshsdk/core": ["../off-chain/node_modules/@meshsdk/core"],
+      "@meshsdk/core-cst": ["../off-chain/node_modules/@meshsdk/core-cst"]
     }
   },
   "include": ["src", "vite.config.ts"]

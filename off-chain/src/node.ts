@@ -229,6 +229,8 @@ export async function createKinPoolContractFromEnv(options: {
     network,
     wallet,
     settings: settings.ref,
+    // A local devnet's short epochs give the node a short forecast horizon.
+    ttlMs: env.provider.kind === "yaci" ? 30_000 : undefined,
   });
 
   return { contract, settings, wallet, provider, network };

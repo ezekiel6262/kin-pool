@@ -1,4 +1,13 @@
 import "./polyfills";
-import { BlockfrostProvider } from "@meshsdk/core";
-import { KinPoolContract } from "kin-pool-off-chain";
-console.log(KinPoolContract, BlockfrostProvider);
+import "./styles.css";
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+
+import { App } from "./App";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

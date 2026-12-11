@@ -16,6 +16,7 @@ export default defineConfig({
     alias: {
       "kin-pool-off-chain": offChain("src/index.ts"),
       "@meshsdk/core": offChain("node_modules/@meshsdk/core"),
+      "@meshsdk/core-cst": offChain("node_modules/@meshsdk/core-cst"),
       // Node built-ins Mesh's serialization imports, as browser polyfills.
       buffer: local("buffer/index.js"),
       crypto: local("crypto-browserify/index.js"),

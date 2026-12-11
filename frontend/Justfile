@@ -1,0 +1,31 @@
+# Frontend component (Vite + React) — the Kin Pool dApp
+# Part of kin-pool
+#
+# It uses the off-chain library from source (../off-chain/src) and the
+# validator and Settings instance recorded in ../deployments/preprod.json, so
+# it needs no Aiken toolchain and always talks to the deployed scripts.
+#
+#   just dev     run the dApp against preprod at http://localhost:5173
+#                (configure the provider key in .env.local or in the app)
+
+# Install this component's and the off-chain library's dependencies when
+# needed, and make sure the off-chain blueprint module exists.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d ../off-chain/node_modules ] || [ ../off-chain/package.json -nt ../off-chain/node_modules ]; then npm --prefix ../off-chain install --no-fund --no-audit --loglevel=error; fi
+    @npm --prefix ../off-chain run --silent bundle-blueprint >/dev/null
+
+# Type-check and build the static site into dist/.
+build: _install
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+# Run the dApp against preprod (long-running; Ctrl-C to stop).
+dev: _install
+    @if [ ! -f .env.local ]; then cp .env.example .env.local; echo "Created .env.local from .env.example: add your Blockfrost project id (or set it in the app)."; fi
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist

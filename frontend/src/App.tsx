@@ -143,7 +143,8 @@ export function App() {
       const raw = await api.getChangeAddress();
       // CIP-30 wallets return the address as hex bytes.
       const address = raw.startsWith("addr") ? raw : CstAddress.fromBytes(raw as never).toBech32();
-      setWallet({ api, address, key: paymentKeyHash(address), name: id });
+      const name = installedWallets().find((w) => w.id === id)?.name ?? id;
+      setWallet({ api, address, key: paymentKeyHash(address), name });
     } catch (err) {
       setNotice({ kind: "error", text: message(err) });
     }

@@ -93,6 +93,15 @@ Deployment transactions:
 [first join, Demo Circle](https://preprod.cardanoscan.io/transaction/daa9f3892f710f94d927de59b4e57fa902acea801332107f8b782c92146d9405),
 [first join, Harvest Mutual](https://preprod.cardanoscan.io/transaction/1b9a78e40cc892856a583e152ea5d1fe31f2cde68096d7910421aa35a4dac60f).
 
+**A full claim cycle on preprod (Demo Circle).** A second member used the
+frontend with a CIP-30 wallet to join and file an 8 ADA claim. The first
+member approved it, which met the 50% quorum, and the claimant paid it out
+from the frontend. The pool went from 15 ADA to 7 ADA:
+[join](https://preprod.cardanoscan.io/transaction/e0be3c3f6cfa8a41c4e4ed9b216e6e63f3a1f6e7064dda3d1f39cd214bc9bbaa) →
+[claim #0 filed](https://preprod.cardanoscan.io/transaction/157ec09a13c29789a702f28dd789a45f0ef3931c92bb048e971df1ddde6b7c8f) →
+[approved](https://preprod.cardanoscan.io/transaction/6f6f3c87374e113c11af8126ce6758663ebf5ac4a9d3d43874416b5b9f37eafd) →
+[paid out](https://preprod.cardanoscan.io/transaction/c75e14e727b42077fd6d2c7b8b18b3942d4d1c9dfeb3ee62f62dc39f69910ff6).
+
 ## Repository layout
 
 ```
@@ -151,7 +160,9 @@ Then open http://localhost:5173. The first run creates `frontend/.env.local`
 from [`frontend/.env.example`](frontend/.env.example): put your **Blockfrost**
 preprod project id there (`VITE_BLOCKFROST_PROJECT_ID`), or choose **Koios**
 (`VITE_PROVIDER=koios`, key optional). You can also enter the key in the app
-(⚙ Provider); it stays in your browser. Connect a CIP-30 wallet (Eternl, Lace,
+(⚙ Provider); it stays in your browser. Koios's responses carry no CORS
+header, so the dev server relays Koios requests (`/koios/...`, see
+`frontend/vite.config.ts`); Blockfrost is called directly. Connect a CIP-30 wallet (Eternl, Lace,
 …) set to **preprod** with test ADA from the
 [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 

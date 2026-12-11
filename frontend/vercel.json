@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm install --no-fund --no-audit && npm --prefix ../off-chain install --no-fund --no-audit && npm --prefix ../off-chain run bundle-blueprint",
+  "buildCommand": "VITE_PROVIDER=koios npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/koios/preprod/:path*", "destination": "https://preprod.koios.rest/:path*" },
+    { "source": "/koios/preview/:path*", "destination": "https://preview.koios.rest/:path*" },
+    { "source": "/koios/api/:path*", "destination": "https://api.koios.rest/:path*" }
+  ]
+}

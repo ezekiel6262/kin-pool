@@ -50,6 +50,12 @@ export const NETWORK = (import.meta.env.VITE_NETWORK ?? deployment.network ?? "p
   | "preview"
   | "mainnet";
 
+/**
+ * Use the Vite server's Koios relay (on by default; set VITE_KOIOS_RELAY=0
+ * when the app is hosted somewhere that can reach Koios without it).
+ */
+const KOIOS_RELAY = import.meta.env.VITE_KOIOS_RELAY !== "0";
+
 export function isProviderReady(s: ProviderSettings): boolean {
   return s.kind === "koios" || s.blockfrostProjectId.trim() !== "";
 }
@@ -59,10 +65,17 @@ export function createProvider(s: ProviderSettings): KinPoolProvider & {
 } {
   if (s.kind === "koios") {
     const net = NETWORK === "mainnet" ? "api" : NETWORK;
-    // No key: construct by network name with no token, so Mesh sends no
-    // Authorization header (its base-URL form sends "Bearer undefined", which
-    // Koios refuses).
-    return new KoiosProvider(net, (s.koiosApiKey.trim() || undefined) as string);
+    // Construct by network name, passing no token when there is no key so
+    // Mesh sends no Authorization header (its base-URL form would send
+    // "Bearer undefined", which Koios refuses). Then point it at the relay the
+    // Vite server provides (see vite.config.ts): Koios's responses carry no
+    // CORS header, so the browser can't call it directly.
+    const koios = new KoiosProvider(net, (s.koiosApiKey.trim() || undefined) as string);
+    if (KOIOS_RELAY) {
+      (koios as unknown as { _axiosInstance: { defaults: { baseURL: string } } })._axiosInstance.defaults.baseURL =
+        `${window.location.origin}/koios/${net}/api/v1`;
+    }
+    return koios;
   }
   return new BlockfrostProvider(s.blockfrostProjectId.trim());
 }

@@ -252,8 +252,8 @@ export function App() {
                     >
                       <b>{name}</b>
                       <span>
-                        {ada(pool.balance)} · {pool.datum.members.length} members ·{" "}
-                        {pool.datum.claims.length} open claims
+                        {ada(pool.balance)} · {plural(pool.datum.members.length, "member")} ·{" "}
+                        {plural(pool.datum.claims.length, "open claim")}
                       </span>
                     </button>
                   </li>
@@ -730,4 +730,8 @@ function PoolView(props: {
       </div>
     </div>
   );
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }

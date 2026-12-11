@@ -17,7 +17,10 @@ Built for the Cardano DevX Hackathon (IOG × AlwaysTrue) with
 
 | Name | Role |
 |---|---|
-| _TODO: team member name_ | _TODO_ |
+| Zek ([@ezekiel6262](https://github.com/ezekiel6262)) | Solo builder: product, protocol design, contracts, off-chain, frontend, pitch |
+
+Built with the help of Claude Code (an AI coding assistant); the commits that
+used it carry a `Co-Authored-By` line.
 
 ## Why
 

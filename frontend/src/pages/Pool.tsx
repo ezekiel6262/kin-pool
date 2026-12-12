@@ -297,9 +297,11 @@ export function ClaimCard({ pool, view, big = false }: { pool: PoolState; view: 
 }
 
 export function ClaimActions({ pool, view }: { pool: PoolState; view: ClaimView }) {
-  const { wallet, run, params, setShowWallets, tx } = useApp();
+  const { wallet, run, params, setShowWallets, tx, history } = useApp();
   const me = wallet?.key ?? null;
   const c = view.claim;
+  // Pay to the claimant's wallet address (with its stake part) when known.
+  const payTo = c.claimant === me ? wallet?.address : history(pool)?.addresses.get(c.claimant);
   const busy = tx !== null && tx.step !== "confirmed" && tx.step !== "failed";
   const paused = params?.paused ?? false;
   const myVote = me ? (c.approvals.includes(me) ? "approve" : c.rejections.includes(me) ? "reject" : null) : null;
@@ -311,7 +313,7 @@ export function ClaimActions({ pool, view }: { pool: PoolState; view: ClaimView 
         <button
           className="btn btn-green"
           disabled={busy || paused}
-          onClick={() => (me ? void run("Pay out claim", (k) => k.payout(pool.seed, c.id), { done: `${ada(c.amount)} sent to the claimant` }) : setShowWallets(true))}
+          onClick={() => (me ? void run("Pay out claim", (k) => k.payout(pool.seed, c.id, { to: payTo }), { done: `${ada(c.amount)} sent to the claimant` }) : setShowWallets(true))}
         >
           Pay out {ada(c.amount)}
         </button>

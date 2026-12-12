@@ -1,3 +1,4 @@
+import { deserializeAddress } from "@meshsdk/core";
 import {
   type Claim,
   decodePoolDatum,
@@ -29,9 +30,24 @@ export type ClaimRecord = {
   votes: { voter: string; approve: boolean; tx: string; time: number }[];
 };
 
-export type PoolHistory = { events: PoolEvent[]; claims: Map<number, ClaimRecord> };
+/**
+ * `addresses`: a member's full wallet address (with its stake part), learned
+ * from the change outputs of their own transactions; payouts go there so the
+ * claimant's wallet shows them.
+ */
+export type PoolHistory = {
+  events: PoolEvent[];
+  claims: Map<number, ClaimRecord>;
+  addresses: Map<string, string>;
+};
 
-type Snapshot = { tx: string; time: number; datum: PoolDatum; balance: bigint };
+type Snapshot = {
+  tx: string;
+  time: number;
+  datum: PoolDatum;
+  balance: bigint;
+  keyAddresses: [string, string][];
+};
 
 const snapshotCache = new Map<string, Snapshot | null>();
 
@@ -74,7 +90,16 @@ async function snapshot(
       return null;
     }
     const lovelace = BigInt(out.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
-    const snap = { tx, time, datum: decodePoolDatum(out.output.plutusData), balance: lovelace };
+    const keyAddresses: [string, string][] = [];
+    for (const u of outputs) {
+      try {
+        const { pubKeyHash, stakeCredentialHash } = deserializeAddress(u.output.address);
+        if (pubKeyHash && stakeCredentialHash) keyAddresses.push([pubKeyHash, u.output.address]);
+      } catch {
+        /* not a key address */
+      }
+    }
+    const snap = { tx, time, datum: decodePoolDatum(out.output.plutusData), balance: lovelace, keyAddresses };
     snapshotCache.set(key, snap);
     return snap;
   } catch {
@@ -102,8 +127,10 @@ export async function fetchPoolHistory(
 export function diffSnapshots(snaps: Snapshot[]): PoolHistory {
   const events: PoolEvent[] = [];
   const claims = new Map<number, ClaimRecord>();
+  const addresses = new Map<string, string>();
   let prev: Snapshot | null = null;
   for (const s of snaps) {
+    for (const [key, address] of s.keyAddresses) addresses.set(key, address);
     if (prev === null) {
       events.push({ kind: "created", tx: s.tx, time: s.time });
       for (const c of s.datum.claims) claims.set(c.id, { claim: c, outcome: "open", votes: [] });
@@ -151,5 +178,5 @@ export function diffSnapshots(snaps: Snapshot[]): PoolHistory {
     }
     prev = s;
   }
-  return { events, claims };
+  return { events, claims, addresses };
 }

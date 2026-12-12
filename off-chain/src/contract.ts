@@ -788,8 +788,15 @@ export class KinPoolContract {
     );
   }
 
-  /** Pay an approved claim to its claimant. Anyone can submit it. */
-  async payout(seed: SeedUtxo, claimId: number): Promise<BuiltTx> {
+  /**
+   * Pay an approved claim to its claimant. Anyone can submit it.
+   *
+   * The validator checks only the payment key of the receiving address, so
+   * `options.to` may be the claimant's full wallet address (with its stake
+   * part), which is where wallets show the funds. Without it the payout goes
+   * to the claimant key's enterprise address.
+   */
+  async payout(seed: SeedUtxo, claimId: number, options: { to?: string } = {}): Promise<BuiltTx> {
     const [pool, { utxo: settingsUtxo, params }] = await Promise.all([
       this.requirePool(seed),
       this.fetchSettings(),
@@ -798,6 +805,13 @@ export class KinPoolContract {
     const claim = pool.datum.claims.find((c) => c.id === claimId);
     if (claim === undefined) throw new Error(`No open claim #${claimId}`);
     if (!isApproved(pool.datum, claim)) throw new Error("This claim has not reached quorum");
+    const to = options.to ?? this.keyAddress(claim.claimant);
+    if (options.to !== undefined) {
+      const testnet = to.startsWith("addr_test");
+      if (testnet !== (this.networkId === 0) || paymentKeyHash(to) !== claim.claimant) {
+        throw new Error("The payout address must be the claimant's, on this network");
+      }
+    }
     const next: PoolDatum = {
       ...pool.datum,
       claims: pool.datum.claims.filter((c) => c.id !== claimId),
@@ -812,7 +826,7 @@ export class KinPoolContract {
         }),
         this.poolOutput(pool, next, pool.balance - claim.amount),
         output({
-          address: this.keyAddress(claim.claimant),
+          address: to,
           value: {
             lovelace: claim.amount > MIN_OUTPUT_LOVELACE ? claim.amount : MIN_OUTPUT_LOVELACE,
           },

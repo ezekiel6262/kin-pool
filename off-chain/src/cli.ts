@@ -47,7 +47,7 @@ import { type KinParams, launchSettings } from "./settings.js";
 //   npx tsx src/cli.ts join <pool>
 //   npx tsx src/cli.ts claim <pool> <amountAda> <evidence>
 //   npx tsx src/cli.ts vote <pool> <claimId> approve|reject
-//   npx tsx src/cli.ts payout <pool> <claimId>
+//   npx tsx src/cli.ts payout <pool> <claimId> [claimant address]
 //   npx tsx src/cli.ts expire <pool> <claimId>
 //   npx tsx src/cli.ts export-deployment <file>     # record scripts + pools (JSON)
 //
@@ -367,7 +367,9 @@ async function main(): Promise<void> {
     }
     case "payout": {
       const ctx = await connect();
-      const built = await ctx.contract.payout(resolvePool(args[0]), claimId(args[1]));
+      const built = await ctx.contract.payout(resolvePool(args[0]), claimId(args[1]), {
+        to: args[2],
+      });
       await submit(ctx, built, `Claim #${args[1]} paid out.`);
       break;
     }

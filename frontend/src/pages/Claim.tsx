@@ -108,7 +108,11 @@ export function ClaimPage({ slug, claimId }: { slug: string; claimId: number }) 
               <dt>Eligible voters</dt><dd>{live ? view.eligible.length : "–"}</dd>
               <dt>Quorum</dt><dd className="mono">{pool.datum.config.quorumBps / 100}%{needed !== null && live ? ` = ${needed}` : ""}</dd>
               <dt>Filed</dt><dd>{dateTime(claim.filedAt)}</dd>
-              <dt>{now > claim.deadline ? "Voting closed" : "Voting closes"}</dt><dd>{dateTime(claim.deadline)}{now < claim.deadline ? ` (in ${countdown(claim.deadline - now)})` : ""}</dd>
+              {outcome ? (
+                <><dt>{outcome === "paid" ? "Paid out" : "Closed"}</dt><dd>{record?.closedAt ? dateTime(record.closedAt) : "–"}</dd></>
+              ) : (
+                <><dt>{now > claim.deadline ? "Voting closed" : "Voting closes"}</dt><dd>{dateTime(claim.deadline)}{now < claim.deadline ? ` (in ${countdown(claim.deadline - now)})` : ""}</dd></>
+              )}
               {live && view.status === "approved" && <><dt>Pool after payout</dt><dd className="mono">{ada(pool.balance - claim.amount)}</dd></>}
             </dl>
           </div>

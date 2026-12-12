@@ -217,13 +217,15 @@ async function poll<T>(fn: () => Promise<T>, ok: (v: T) => boolean, tries = 60):
     await submit(await as(bob).vote(seed, 0, true), bob.address);
     await expect(as(dave).payout(seed, 0)).rejects.toThrow();
 
-    // 6. Carol approves: 2 of 3 = 66% ≥ 60%. Dave (anyone) submits the payout.
+    // 6. Carol approves: 2 of 3 = 66% ≥ 60%. Dave (anyone) submits the payout,
+    //    to Alice's own wallet address; an address that isn't hers is refused.
     await submit(await as(carol).vote(seed, 0, true), carol.address);
-    await submit(await as(dave).payout(seed, 0), dave.address);
+    await expect(as(dave).payout(seed, 0, { to: dave.address })).rejects.toThrow(/claimant/);
+    await submit(await as(dave).payout(seed, 0, { to: alice.address }), dave.address);
     pool = await as(alice).fetchPool(seed);
     expect(pool!.balance).toBe(25n * ADA);
     expect(pool!.datum.claims).toEqual([]);
-    const paid = (await provider.fetchAddressUTxOs(as(alice).keyAddress(alice.key))).find(
+    const paid = (await provider.fetchAddressUTxOs(alice.address)).find(
       (u) => u.output.plutusData !== undefined,
     );
     expect(paid?.output.amount.find((a) => a.unit === "lovelace")?.quantity).toBe(String(20n * ADA));

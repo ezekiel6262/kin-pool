@@ -1,5 +1,9 @@
 # Kin Pool — pitch outline
 
+The slides are in [`Kin-Pool-pitch.pdf`](Kin-Pool-pitch.pdf), built from
+[`deck/pitch.html`](deck/pitch.html) (open it in a browser and print to PDF at
+1280×720 to rebuild).
+
 1. **Problem** — Hundreds of millions of people (smallholder farmers, gig
    workers, cooperatives, diaspora groups) have no affordable insurance and
    rely on informal mutual-aid funds that depend on trusting whoever holds the

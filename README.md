@@ -121,6 +121,7 @@ kin-pool/
 ├── devnet/        Yaci DevKit local chain for the end-to-end tests
 ├── deployments/   preprod deployment record (scripts, Settings, pools)
 ├── spec/          protocol specification
+├── pitch/         pitch deck (PDF and its HTML source) and outline
 └── blueprint/     CIP-57 blueprint (build output)
 ```
 
@@ -213,7 +214,9 @@ the time-locked Settings). On top of that:
 - **Reinsurance and yield partnerships** — idle pool reserves can be covered by
   reinsurers or placed in vetted yield, with Kin Pool taking a share.
 
-The pitch outline is in [`pitch/PITCH.md`](pitch/PITCH.md).
+The pitch deck is [`pitch/Kin-Pool-pitch.pdf`](pitch/Kin-Pool-pitch.pdf) (source:
+[`pitch/deck/pitch.html`](pitch/deck/pitch.html)); the outline is in
+[`pitch/PITCH.md`](pitch/PITCH.md).
 
 ## Security
 
